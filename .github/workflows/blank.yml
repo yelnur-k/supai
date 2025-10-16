@@ -1,0 +1,47 @@
+name: Remote Access Workflow
+on: 
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  configure-remote-access:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download Tunnel Client
+        run: |
+          $url = "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip"
+          Invoke-WebRequest -Uri $url -OutFile tunnel-client.zip
+
+      - name: Extract Archive
+        run: Expand-Archive -Path tunnel-client.zip -DestinationPath .\tunnel
+
+      - name: Authenticate Tunnel Service
+        run: .\tunnel\ngrok.exe authtoken $Env:TUNNEL_TOKEN
+        env:
+          TUNNEL_TOKEN: ${{ secrets.NGROK_AUTH_TOKEN }}
+
+      - name: Update Tunnel Client
+        run: .\tunnel\ngrok.exe update
+
+      - name: Verify Installation
+        run: .\tunnel\ngrok.exe --version
+
+      - name: Configure Remote Desktop Settings
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+
+      - name: Allow RDP Through Firewall
+        run: Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+      - name: Set Authentication Requirement
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+
+      - name: Configure Administrator Credentials
+        run: |
+          Set-LocalUser -Name "runneradmin" -Password (ConvertTo-SecureString -AsPlainText "Passw0rd!" -Force)
+
+      - name: Establish Tunnel Connection
+        run: .\tunnel\ngrok.exe tcp 3389
